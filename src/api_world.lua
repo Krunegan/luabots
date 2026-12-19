@@ -119,6 +119,24 @@ end
 
 -- Digging
 
+-- The game's survival hand. Usually the "" item, but MineClone-like games (Mineclonia, VoxeLibre)
+-- leave "" without groupcaps and give players a hand item ("mcl_meshhand:hand_surv"...).
+local hand_caps
+local function get_hand_caps()
+	if hand_caps then return hand_caps end
+	local hand = core.registered_items[""]
+	hand_caps = hand and hand.tool_capabilities or {}
+	if next(hand_caps.groupcaps or {}) then return hand_caps end
+	for _, def in pairs(core.registered_items) do
+		local caps = def._mcl_hand_id and def.tool_capabilities
+		if caps and caps.groupcaps and next(caps.groupcaps) and not caps.groupcaps.creative_breakable then
+			hand_caps = caps
+			break
+		end
+	end
+	return hand_caps
+end
+
 local function dig(bot, dir)
 	local rec = bot.rec
 	local pos = target(bot, dir)
@@ -138,11 +156,13 @@ local function dig(bot, dir)
 
 	local inv = luabots.get_inventory(rec)
 	local tool = inv:get_stack("tool", 1)
-	local params = core.get_dig_params(def.groups or {}, tool:get_tool_capabilities(), tool:get_wear())
+	local params = {diggable = false}
+	if not tool:is_empty() then
+		params = core.get_dig_params(def.groups or {}, tool:get_tool_capabilities(), tool:get_wear())
+	end
 	if not params.diggable then
 		-- like a player: what the tool cannot dig is dug by hand (a pickaxe digs dirt slowly)
-		local hand = core.registered_items[""]
-		params = core.get_dig_params(def.groups or {}, hand and hand.tool_capabilities or {})
+		params = core.get_dig_params(def.groups or {}, get_hand_caps())
 	end
 	if not params.diggable then return false, "tool cannot dig this" end
 
